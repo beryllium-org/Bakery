@@ -24,7 +24,14 @@ faulthandler.enable()
 
 import sys
 from sys import argv
+import os
 from os import path
+
+# The installer deletes its own install directory during self-prune
+# (/usr/share/bakery). If the process cwd is inside it, os.getcwd()
+# fails afterwards and kills the install thread through pyrunning's
+# find_caller(); keep the cwd somewhere that always exists.
+os.chdir("/")
 
 from gi.repository import Gio
 
