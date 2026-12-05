@@ -654,16 +654,15 @@ def install(settings=None) -> int:
                 copy_kern_from_iso(mnt_dir)
 
                 lp("Took {:.5f}".format(get_timer()))
-                st(4)  # initramfs
+                st(4)  # fstab
                 reset_timer()
-                # Regenerate initramfs
-                regenerate_initramfs(mnt_dir)
+                # Generate the target fstab before building its initramfs.
+                generate_fstab(mnt_dir)
 
                 lp("Took {:.5f}".format(get_timer()))
-                st(5)  # fstab
+                st(5)  # initramfs
                 reset_timer()
-                # Generate fstab
-                generate_fstab(mnt_dir)
+                regenerate_initramfs(mnt_dir)
 
                 lp("Took {:.5f}".format(get_timer()))
                 st(6)  # Grub

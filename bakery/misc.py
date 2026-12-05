@@ -156,8 +156,8 @@ def populate_messages(
             [_("Partitioning Disk"), 0],  # 1
             [_("Mounting Disk"), 15],  # 2
             [_("Copying Files from iso"), 20],  # 3
-            [_("Regenerating initramfs"), 24],  # 4
-            [_("Generating fstab"), 28],  # 5
+            [_("Generating fstab"), 24],  # 4
+            [_("Regenerating initramfs"), 28],  # 5
             [_("Setting up bootloader"), 32],  # 6
             [_("Removing packages"), 40],  # 7
             [_("Applying Locale Settings"), 50],  # 8

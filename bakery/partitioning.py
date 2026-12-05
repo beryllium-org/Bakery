@@ -24,7 +24,7 @@ import tempfile
 from time import sleep
 from beryllium.utilities import catch_exceptions
 import psutil
-from bakery import lrun, lp
+from bakery import dryrun, lrun, lp
 import parted
 
 
@@ -240,41 +240,67 @@ def gen_new_partitions(old_partitions: dict, action: str, part_to_replace=None) 
 
 @catch_exceptions
 def format_partition(
-    partition: str, fs: str, subvols: bool = False, home_subvol: bool = False
+    partition: str,
+    fs: str,
+    subvols: bool = False,
+    home_subvol: bool = False,
+    *,
+    wipe_signatures: bool = False,
 ) -> None:
-    if fs == "fat32":
-        lp("Formatting partition: " + partition + " as fat32")
-        lrun(["mkfs.fat", "-F32", partition])
-    elif fs == "ext4":
-        lp("Formatting partition: " + partition + " as ext4")
-        lrun(["mkfs.ext4", partition])
-    elif fs == "btrfs":
-        lp("Formatting partition: " + partition + " as btrfs")
-        lrun(["mkfs.btrfs", "-f", partition])
-        if subvols:
-            temp_dir = tempfile.mkdtemp()
-            lp("Mounting partition: " + partition + " to " + temp_dir)
-            lp("Creating subvolumes")
-            try:
-                lrun(["mount", partition, temp_dir])
-                subvolumes = ["@", "@cache", "@log", "@pkg", "@.snapshots"]
-                if home_subvol:
-                    subvolumes.append("@home")
-                for subvol in subvolumes:
-                    lp("Creating subvolume: " + subvol)
-                    lrun(
-                        [
-                            "btrfs",
-                            "subvolume",
-                            "create",
-                            os.path.join(temp_dir, subvol),
-                        ]
-                    )
-            finally:
-                lp("Done creating subvolumes")
-                lp("Unmounting partition: " + partition)
-                lrun(["umount", temp_dir])
-                os.rmdir(temp_dir)
+    formatter = {
+        "fat32": (["mkfs.fat", "-F32"], "vfat"),
+        "ext4": (["mkfs.ext4"], "ext4"),
+        "btrfs": (["mkfs.btrfs", "-f"], "btrfs"),
+    }.get(fs)
+    if formatter is None:
+        return
+    cmd, expected_fs = formatter
+
+    if wipe_signatures:
+        # A new partition table and mkfs may leave old signatures in place.
+        lp(f"Wiping old signatures on {partition}")
+        lrun(["wipefs", "--all", "--lock=yes", "--", partition])
+    lp(f"Formatting partition: {partition} as {fs}")
+    lrun([*cmd, partition])
+
+    if wipe_signatures and not dryrun:
+        probe = subprocess.run(
+            ["blkid", "-p", "-s", "TYPE", "-o", "value", "--", partition],
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        actual_fs = probe.stdout.strip()
+        if probe.returncode != 0 or actual_fs != expected_fs:
+            raise RuntimeError(
+                f"Could not verify {partition} as {expected_fs}: "
+                f"blkid returned {actual_fs or 'no filesystem type'} "
+                f"(exit status {probe.returncode})"
+            )
+
+    if fs == "btrfs" and subvols:
+        temp_dir = tempfile.mkdtemp()
+        lp("Mounting partition: " + partition + " to " + temp_dir)
+        lp("Creating subvolumes")
+        try:
+            lrun(["mount", partition, temp_dir])
+            subvolumes = ["@", "@cache", "@log", "@pkg", "@.snapshots"]
+            if home_subvol:
+                subvolumes.append("@home")
+            for subvol in subvolumes:
+                lp("Creating subvolume: " + subvol)
+                lrun(
+                    [
+                        "btrfs",
+                        "subvolume",
+                        "create",
+                        os.path.join(temp_dir, subvol),
+                    ]
+                )
+        finally:
+            lp("Done creating subvolumes")
+            lp("Unmounting partition: " + partition)
+            lrun(["umount", temp_dir])
+            os.rmdir(temp_dir)
 
 
 @catch_exceptions
@@ -451,9 +477,13 @@ def partition_disk(partitions: dict) -> None:
             lp("Running parted command: " + " ".join(parted_cmd))
             lrun(parted_cmd)
             sleep(1)
-            format_partition(disk + part_prefix + "1", "fat32")
+            format_partition(disk + part_prefix + "1", "fat32", wipe_signatures=True)
             format_partition(
-                disk + part_prefix + "2", "btrfs", subvols=True, home_subvol=True
+                disk + part_prefix + "2",
+                "btrfs",
+                subvols=True,
+                home_subvol=True,
+                wipe_signatures=True,
             )
     elif partitions["type"] == "manual":
         # Check if user wants seperate home partition

@@ -22,8 +22,9 @@ import os
 import platform
 import re
 import tempfile
+from pathlib import Path
 
-from bakery import lrun, lp, _, expected_to_fail
+from bakery import dryrun, lrun, lp, _
 from beryllium.utilities import catch_exceptions
 from .partitioning import mount_partition
 
@@ -205,16 +206,49 @@ def copy_kern_from_iso(mnt_dir: str) -> None:
 
 @catch_exceptions
 def regenerate_initramfs(mnt_dir: str) -> None:
-    # mnt_dir/etc/mkinitcpio.conf.bak -> mnt_dir/etc/mkinitcpio.conf
-    lrun(
-        [
-            "mv",
-            mnt_dir + "/etc/mkinitcpio.conf.bak",
-            mnt_dir + "/etc/mkinitcpio.conf",
-        ]
-    )
-    lp("Regenerating initramfs")
-    run_chroot_cmd(mnt_dir, ["mkinitcpio", "-P"], postrunfn=expected_to_fail)
+    if dryrun:
+        lp("Would regenerate the target initramfs (prefer dracut over mkinitcpio)")
+        return
+
+    root = Path(mnt_dir)
+    use_dracut = (root / "usr/bin/dracut").is_file()
+    use_mkinitcpio = (root / "usr/bin/mkinitcpio").is_file()
+    if use_dracut:
+        if not (root / "usr/bin/dracut-rebuild").is_file():
+            raise FileNotFoundError("dracut is installed but dracut-rebuild is missing")
+    elif not use_mkinitcpio:
+        raise FileNotFoundError("Neither dracut nor mkinitcpio is installed in the target")
+
+    # Restore the installed-system mkinitcpio config if the ISO supplied one.
+    mkinitcpio_backup = root / "etc/mkinitcpio.conf.bak"
+    if mkinitcpio_backup.is_file():
+        mkinitcpio_backup.replace(root / "etc/mkinitcpio.conf")
+
+    if use_dracut:
+        # Keep the distribution's other options, but don't force the ISO
+        # live-root module into installed images or later package rebuilds.
+        config = root / "etc/beryllium-dracut.conf"
+        if config.is_file():
+            original = config.read_text(encoding="utf-8")
+            installed = re.sub(
+                r"""(?m)^([ \t]*DRACUT_EXTRA_PARAMS[ \t]*=[^\n]*?["' \t])"""
+                r"""--force-add[ \t]+dmsquash-live(?=[ \t"']|$)""",
+                r"\1",
+                original,
+            )
+            if installed != original:
+                config.write_text(installed, encoding="utf-8")
+
+        # Dropping copied fallbacks first lets dracut's target settings
+        # determine whether to create fresh ones before GRUB scans /boot.
+        for image in (root / "boot").glob("initramfs-*-fallback.img"):
+            lp(f"Removing stale /boot/{image.name}")
+            image.unlink()
+        lp("Regenerating initramfs with dracut")
+        run_chroot_cmd(mnt_dir, ["dracut-rebuild"])
+    else:
+        lp("Regenerating initramfs with mkinitcpio")
+        run_chroot_cmd(mnt_dir, ["mkinitcpio", "-P"])
     lp("Initramfs regeneration complete")
 
 
