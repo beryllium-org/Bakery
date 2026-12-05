@@ -183,32 +183,23 @@ def unpack_sqfs(sqfs_file: str, mnt_dir: str) -> None:
 def copy_kern_from_iso(mnt_dir: str) -> None:
     lp("Copying kernel and initramfs from ISO to " + mnt_dir)
     arch = platform.machine()
+    kernel_dirs = [
+        os.path.join(root, "arch", "boot", arch)
+        for root in ("/run/archiso/bootmnt", "/run/initramfs/live")
+    ]
+    kernel_dir = next((path for path in kernel_dirs if os.path.isdir(path)), None)
+    if kernel_dir is None:
+        raise FileNotFoundError(
+            "Could not locate ISO kernel directory; checked: " + ", ".join(kernel_dirs)
+        )
+    iso_boot_dir = os.path.dirname(kernel_dir)
     lrun(
-        [
-            "cp",
-            "-avr",
-            "/run/archiso/bootmnt/arch/boot/" + arch + "/*",
-            mnt_dir + "/boot",
-        ],
+        ["cp", "-avr", kernel_dir + "/*", mnt_dir + "/boot"],
         shell=True,
     )
     if arch == "x86_64":
-        lrun(
-            [
-                "cp",
-                "-avr",
-                "/run/archiso/bootmnt/arch/boot/intel-ucode.img",
-                mnt_dir + "/boot",
-            ]
-        )
-        lrun(
-            [
-                "cp",
-                "-avr",
-                "/run/archiso/bootmnt/arch/boot/amd-ucode.img",
-                mnt_dir + "/boot",
-            ]
-        )
+        lrun(["cp", "-avr", os.path.join(iso_boot_dir, "intel-ucode.img"), mnt_dir + "/boot"])
+        lrun(["cp", "-avr", os.path.join(iso_boot_dir, "amd-ucode.img"), mnt_dir + "/boot"])
     lp("Done copying kernel and initramfs")
 
 

@@ -617,14 +617,24 @@ def install(settings=None) -> int:
                 arch = platform.machine()
                 if arch == "aarch64":
                     grub_arch = "arm64-efi"
-                    sqfs_file = "/run/archiso/bootmnt/arch/aarch64/airootfs.sfs"
                 else:
                     grub_arch = "x86_64-efi"
-                    sqfs_file = "/run/archiso/bootmnt/arch/x86_64/airootfs.sfs"
 
-                if not os.path.isfile(sqfs_file):
+                sqfs_candidates = [
+                    f"/run/archiso/bootmnt/arch/{arch}/airootfs.sfs",
+                    "/run/archiso/copytoram/airootfs.sfs",
+                    f"/run/initramfs/live/arch/{arch}/airootfs.sfs",
+                ]
+                sqfs_file = next(
+                    (path for path in sqfs_candidates if os.path.isfile(path)), None
+                )
+                if sqfs_file is None:
+                    raise FileNotFoundError(
+                        "Could not locate ISO squashfs; checked: "
+                        + ", ".join(sqfs_candidates)
+                    )
+                if sqfs_file == "/run/archiso/copytoram/airootfs.sfs":
                     lp("Using fallback RAM squashfs")
-                    sqfs_file = "/run/archiso/copytoram/airootfs.sfs"
 
                 lp("Took {:.5f}".format(get_timer()))
                 st(2)  # Mounting

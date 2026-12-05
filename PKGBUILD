@@ -1,7 +1,7 @@
 # Maintainer: Bill Sideris <bill88t@feline.gr>
 pkgname=('bakery' 'bakery-gui' 'bakery-tui')
 pkgbase="bakery"
-pkgver=1.5.1
+pkgver=1.5.2
 pkgrel=1
 pkgdesc="Beryllium OS Installer"
 arch=('any')

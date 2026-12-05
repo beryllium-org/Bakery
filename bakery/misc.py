@@ -57,7 +57,13 @@ def mark_installed() -> None:
 def detect_install_source() -> str:
     with open("/proc/cmdline", "r") as cmdline_file:
         cmdline = cmdline_file.read()
-        if "archisobasedir" in cmdline or "archisolabel" in cmdline:
+        if (
+            "archisobasedir" in cmdline
+            or "archisolabel" in cmdline
+            or "root=live:" in cmdline
+            or "rd.live.dir=" in cmdline
+            or "rd.live.squashimg=" in cmdline
+        ):
             lp("Installation source: from_iso", mode="debug")
             return "from_iso"
         else:
