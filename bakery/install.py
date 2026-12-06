@@ -38,7 +38,12 @@ from .iso import (
 from .keyboard import kb_set
 from .locale import enable_locales, set_locale
 from .misc import is_sbc, copy_logs, mark_installed, populate_messages, st
-from .packages import nvidia_autoinstall, remove_packages, self_prune
+from .packages import (
+    install_iso_headers,
+    nvidia_autoinstall,
+    remove_packages,
+    self_prune,
+)
 from .partitioning import mount_all_partitions, partition_disk, unmount_all
 from .timezone import tz_ntp, tz_set
 from .validate import gidc, shells, uidc
@@ -658,6 +663,9 @@ def install(settings=None) -> int:
                 reset_timer()
                 # Generate the target fstab before building its initramfs.
                 generate_fstab(mnt_dir)
+
+                # Update the kernel and headers together when repositories are available.
+                install_iso_headers(mnt_dir)
 
                 lp("Took {:.5f}".format(get_timer()))
                 st(5)  # initramfs

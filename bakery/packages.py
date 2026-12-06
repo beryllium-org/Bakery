@@ -47,6 +47,20 @@ def install_packages(packages: list, chroot: bool = False, mnt_dir: str = None) 
     lp("Package installation complete")
 
 
+def install_iso_headers(mnt_dir: str) -> None:
+    """Update the ISO kernel and headers together when repositories are available."""
+    try:
+        lp("Installing linux and linux-headers for the installed system")
+        run_chroot_cmd(
+            mnt_dir, ["pacman", "-Sy", "--noconfirm", "linux", "linux-headers"]
+        )
+    except Exception as e:
+        lp(
+            f"Could not install linux and linux-headers; continuing installation: {e}",
+            mode="warn",
+        )
+
+
 @catch_exceptions
 def nvidia_autoinstall(mnt_dir: str) -> None:
     """
@@ -72,7 +86,13 @@ def nvidia_autoinstall(mnt_dir: str) -> None:
         lp("No NVIDIA GPU detected, skipping driver install")
         return
     lp("NVIDIA GPU detected, installing drivers")
-    install_packages(["nvidia-open", "nvidia-utils"], chroot=True, mnt_dir=mnt_dir)
+    try:
+        install_packages(["nvidia-open", "nvidia-utils"], chroot=True, mnt_dir=mnt_dir)
+    except Exception as e:
+        lp(
+            f"Could not install NVIDIA drivers; continuing installation: {e}",
+            mode="warn",
+        )
 
 
 @catch_exceptions
