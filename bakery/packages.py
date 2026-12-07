@@ -47,6 +47,37 @@ def install_packages(packages: list, chroot: bool = False, mnt_dir: str = None) 
     lp("Package installation complete")
 
 
+def init_iso_keyring(mnt_dir: str) -> bool:
+    """Prepare the installed system's keyring before downloading packages."""
+    lp("Initializing the installed system's pacman keyring")
+    try:
+        run_chroot_cmd(mnt_dir, ["pacman-key", "--init"])
+        run_chroot_cmd(mnt_dir, ["pacman-key", "--populate"])
+        # GnuPG ownertrust value 6 is the edit-key menu's choice 5 (ultimate).
+        run_chroot_cmd(
+            mnt_dir,
+            [
+                "sh",
+                "-ec",
+                "if [ -f /usr/share/pacman/keyrings/archlinuxarm.gpg ]; then\n"
+                "    builder=68B3537F39A313B3E574D06777193F152BDBE6A6\n"
+                '    pacman-key --list-keys "$builder"\n'
+                "    gpgdir=$(pacman-conf GPGDir)\n"
+                '    printf "%s:6:\\n" "$builder" | '
+                'gpg --homedir "$gpgdir" --batch --import-ownertrust\n'
+                "    pacman-key --updatedb\n"
+                "fi",
+            ],
+        )
+    except Exception as e:
+        lp(
+            f"Could not initialize the target pacman keyring; skipping optional package installs: {e}",
+            mode="warn",
+        )
+        return False
+    return True
+
+
 def install_iso_headers(mnt_dir: str) -> None:
     """Update the ISO kernel and headers together when repositories are available."""
     try:

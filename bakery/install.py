@@ -39,6 +39,7 @@ from .keyboard import kb_set
 from .locale import enable_locales, set_locale
 from .misc import is_sbc, copy_logs, mark_installed, populate_messages, st
 from .packages import (
+    init_iso_keyring,
     install_iso_headers,
     nvidia_autoinstall,
     remove_packages,
@@ -665,7 +666,9 @@ def install(settings=None) -> int:
                 generate_fstab(mnt_dir)
 
                 # Update the kernel and headers together when repositories are available.
-                install_iso_headers(mnt_dir)
+                keyring_ready = init_iso_keyring(mnt_dir)
+                if keyring_ready:
+                    install_iso_headers(mnt_dir)
 
                 lp("Took {:.5f}".format(get_timer()))
                 st(5)  # initramfs
@@ -687,7 +690,8 @@ def install(settings=None) -> int:
                 )
 
                 # Auto-install NVIDIA drivers when the hardware is present
-                nvidia_autoinstall(mnt_dir)
+                if keyring_ready:
+                    nvidia_autoinstall(mnt_dir)
 
                 lp("Took {:.5f}".format(get_timer()))
                 st(8)  # Locale
